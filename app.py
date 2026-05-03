@@ -42,14 +42,29 @@ st.markdown("""
         border-radius: 0.5rem;
         margin-bottom: 1rem;
         border-left: 4px solid #1f77b4;
+        color: #1a1a1a !important;
+        font-weight: 400;
+        line-height: 1.6;
+        font-size: 1rem;
     }
     .groq-response {
-        background-color: #f0f7ff;
+        background-color: #e8f4fd !important;
         border-left-color: #1f77b4;
+        color: #0d47a1 !important;
+        border: 1px solid #bbdefb;
     }
     .google-response {
-        background-color: #fff8f0;
+        background-color: #fff3e0 !important;
         border-left-color: #ff7f0e;
+        color: #e65100 !important;
+        border: 1px solid #ffcc02;
+    }
+    .search-result p, .search-result div, .search-result span {
+        color: inherit !important;
+    }
+    .search-result strong, .search-result b {
+        color: #000 !important;
+        font-weight: 600;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -66,6 +81,8 @@ if 'search_history' not in st.session_state:
 def setup_agent(groq_key: str, google_key: str) -> bool:
     """Initialize the search agent with API keys."""
     try:
+        from utils.llm_handler import LLMHandler
+        
         agent = SearchAgent()
         agent.api_config.set_api_keys(
             groq_key=groq_key if groq_key else None,
@@ -76,21 +93,44 @@ def setup_agent(groq_key: str, google_key: str) -> bool:
             st.error("❌ Please provide at least one API key (Groq or Google)")
             return False
         
+        # Initialize the LLM handler with the configured API keys
+        agent.llm_handler = LLMHandler(agent.api_config)
+        
         st.session_state.agent = agent
         st.session_state.setup_complete = True
         return True
     except Exception as e:
         st.error(f"❌ Setup failed: {str(e)}")
+        import traceback
+        st.error(f"Debug info: {traceback.format_exc()}")
         return False
 
 
 def perform_search(query: str) -> dict:
     """Perform search with the agent."""
     try:
+        # Add debug info
+        st.info(f"🔍 Searching for: {query}")
+        
+        # Debug: Check if agent is properly initialized
+        if not st.session_state.agent or not st.session_state.agent.llm_handler:
+            st.error("❌ Agent not properly initialized with API keys")
+            return None
+        
+        st.info("🔧 Agent initialized, starting search...")
+        
         results = st.session_state.agent.search_and_answer(query)
-        return results
+        
+        if results:
+            st.success("✅ Search completed!")
+            return results
+        else:
+            st.error("❌ No results returned")
+            return None
     except Exception as e:
         st.error(f"❌ Search failed: {str(e)}")
+        import traceback
+        st.error(f"Debug: {traceback.format_exc()}")
         return None
 
 
@@ -241,6 +281,8 @@ def main():
                     {responses['groq']}
                     </div>
                     """, unsafe_allow_html=True)
+                else:
+                    st.warning("⚠️ No Groq response generated")
                 
                 if responses.get('google'):
                     st.markdown("### 🧠 Google Response")
@@ -249,9 +291,18 @@ def main():
                     {responses['google']}
                     </div>
                     """, unsafe_allow_html=True)
+                else:
+                    if st.session_state.agent.api_config.google_api_key:
+                        st.warning("⚠️ No Google response generated")
                 
                 if not responses.get('groq') and not responses.get('google'):
-                    st.warning("No AI responses generated")
+                    st.error("❌ No AI responses generated. Please check:")
+                    st.write("""
+                    - API keys are correct and active
+                    - Your API account has available credits/quota
+                    - Internet connection is stable
+                    - Try searching again or with a different query
+                    """)
             
             with tab2:
                 st.subheader("Search Sources")

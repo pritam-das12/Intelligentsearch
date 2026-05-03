@@ -24,28 +24,31 @@ class SearchEngine:
             List of paper information
         """
         try:
-            papers = []
-            search = arxiv_lib.Search(
+            import arxiv
+            client = arxiv.Client()
+            search = arxiv.Search(
                 query=query,
                 max_results=max_results,
-                sort_by=arxiv_lib.SortCriterion.Relevance
+                sort_by=arxiv.SortCriterion.Relevance
             )
             
-            for i, paper in enumerate(search.results()):
-                if i >= max_results:
-                    break
+            papers = []
+            results = list(client.results(search))  # Convert to list to avoid iterator issues
+            
+            for result in results[:max_results]:  # Limit results
                 papers.append({
-                    'title': paper.title,
-                    'authors': [author.name for author in paper.authors][:3],  # First 3 authors
-                    'published': paper.published.strftime('%Y-%m-%d'),
-                    'summary': paper.summary[:300],  # Truncate summary
-                    'url': paper.entry_id,
+                    'title': result.title,
+                    'authors': [author.name for author in result.authors][:3],  # First 3 authors
+                    'published': result.published.strftime('%Y-%m-%d'),
+                    'summary': result.summary[:300] if result.summary else "",  # Handle None summary
+                    'url': result.entry_id,
                     'source': 'arxiv'
                 })
             
             return papers
         except Exception as e:
             # arxiv API may have issues, but we'll continue with other sources
+            print(f"Arxiv search error: {e}")
             return []
     
     def search_wikipedia(self, query: str, max_results: int = 5) -> List[Dict]:
@@ -91,7 +94,7 @@ class SearchEngine:
             Dictionary containing results from both sources
         """
         return {
-            'arxiv': self.search_arxiv(query, arxiv_max),
-            'wikipedia': self.search_wikipedia(query, wiki_max),
+            'arxiv': self.search_arxiv(query, 2),  # Reduced from 3 to 2
+            'wikipedia': self.search_wikipedia(query, 2),  # Reduced from 3 to 2
             'query': query
         }

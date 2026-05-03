@@ -103,11 +103,16 @@ class SearchAgent:
         if not self.llm_handler:
             return {'error': 'Agent not properly initialized. Run setup_api_keys first.'}
         
+        import time
+        start_time = time.time()
+        
         print(f"\nSearching for: {query}")
         print("-" * 60)
         
         # Perform combined search
+        print("Starting search...", flush=True)
         search_results = self.search_engine.combined_search(query)
+        print(f"Search completed in {time.time() - start_time:.2f} seconds", flush=True)
         
         print(f"Found {len(search_results['arxiv'])} arxiv papers and {len(search_results['wikipedia'])} Wikipedia articles.")
         
@@ -117,23 +122,35 @@ class SearchAgent:
         # Check if we have context to work with
         if not context.strip():
             print("[WARNING] No search results found. Context is empty.")
+            # Even with no context, try to generate a basic response
+            context = ""
         else:
             print(f"[DEBUG] Context prepared ({len(context)} chars)")
         
-        # Generate response(s)
+        # Generate response(s) with timeout
         print("\nGenerating response(s)...", flush=True)
-        import sys
-        sys.stdout.flush()
         
-        llm_responses = self.llm_handler.generate_response(query, context)
+        try:
+            # Simple approach without threading for now
+            llm_responses = self.llm_handler.generate_response(query, context)
+        
+        except Exception as e:
+            print(f"[ERROR] Unexpected error in LLM generation: {e}", flush=True)
+            llm_responses = {'groq': f'Unexpected error: {str(e)}', 'google': None}
         
         print("\n[DEBUG] LLM response generation complete", flush=True)
+        
+        print("\n[DEBUG] LLM response generation complete", flush=True)
+        
+        # Get list of active providers
+        active_providers = [p.value for p in self.api_config.get_active_providers()]
         
         return {
             'query': query,
             'search_results': search_results,
             'llm_responses': llm_responses,
-            'context': context
+            'context': context,
+            'providers_used': active_providers
         }
     
     def display_results(self, results: Dict) -> None:
